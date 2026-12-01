@@ -5,6 +5,7 @@ import datetime as _dt
 import json
 from typing import Any
 
+from ax_blueprint import is_safe_url
 from ax_diagram import workflow_mermaid
 
 OWNER_LABEL = {"agent": "서브에이전트", "skill": "스킬", "human": "사람", "tool": "도구 직접 실행"}
@@ -47,7 +48,7 @@ def _sources_block(sources: list[Any]) -> str:
             lines.append(f"- {src}")
             continue
         title = src.get("title") or src.get("url") or "출처"
-        link = f"[{title}]({src['url']})" if src.get("url") else title
+        link = f"[{title}]({src['url'].strip()})" if is_safe_url(src.get("url")) else title
         extra = " — ".join(x for x in [src.get("note", ""), src.get("checked", "")] if x)
         lines.append(f"- {link}" + (f" — {extra}" if extra else ""))
     head = "\n## 근거 자료\n\n이 지시는 아래 자료를 조사해 만들었습니다. 기준을 바꿀 때 먼저 확인하세요.\n\n"

@@ -14,7 +14,7 @@ import json
 import re
 from typing import Any
 
-from ax_blueprint import roi_summary
+from ax_blueprint import is_safe_url, roi_summary
 
 # ── 공통 ────────────────────────────────────────────────────────────────
 
@@ -740,7 +740,8 @@ def _sources_html(sources: list[Any]) -> str:
             items.append(f"<li>{esc(src)}</li>")
             continue
         title = esc(src.get("title") or src.get("url") or "출처")
-        link = f'<a href="{esc(src["url"])}" target="_blank" rel="noopener">{title}</a>' if src.get("url") else title
+        link = (f'<a href="{esc(src["url"].strip())}" target="_blank" rel="noopener noreferrer">{title}</a>'
+                if is_safe_url(src.get("url")) else title)
         note = f" — {esc(src['note'])}" if src.get("note") else ""
         items.append(f"<li>{link}{note}</li>")
     if not items:

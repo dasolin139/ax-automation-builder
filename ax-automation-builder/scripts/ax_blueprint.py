@@ -7,15 +7,18 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
-NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,63}$")
-STEP_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+# 모든 이름 규칙은 fullmatch로 쓴다($는 끝 줄바꿈을 허용해 머리말 줄 삽입이 가능해짐)
+NAME_RE = re.compile(r"[a-z0-9][a-z0-9-]{1,63}")
+STEP_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,32}")
+TOOL_RE = re.compile(r"[A-Za-z][A-Za-z0-9]*|mcp__[A-Za-z0-9_.-]+__[A-Za-z0-9_.-]+")
+SAFE_URL_RE = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
 
 VALID_MODELS = frozenset({"haiku", "sonnet", "opus", "fable", "inherit"})
-MODEL_ID_RE = re.compile(r"^claude-[a-z0-9.-]+$")  # 전체 모델 ID(예: claude-opus-5-5)도 허용
-REF_FILE_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}\.md$")
+MODEL_ID_RE = re.compile(r"claude-[a-z0-9.-]+")  # 전체 모델 ID(예: claude-opus-5-5)도 허용
+REF_FILE_RE = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,60}\.md")
 RESEARCH_DEPTHS = frozenset({"basic", "deep", "skip"})
 MIN_AGENT_SKILLS = 2  # 서브에이전트마다 최소 장착 스킬 수(같은 스킬을 여러 에이전트가 함께 써도 됨)
 MAX_AGENT_SKILLS = 32  # 공식 문서: skills 미리 불러오기는 서로 다른 이름 32개까지
@@ -188,8 +191,30 @@ def normalize(bp: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def is_safe_relative(value: Any) -> bool:
+    """프로젝트 안의 상대 경로인가(POSIX·Windows 절대 경로, 드라이브, UNC, .. 모두 거부)."""
+    text = str(value or "")
+    if not text or "\x00" in text:
+        return False
+    win, posix = PureWindowsPath(text), PurePosixPath(text.replace("\\", "/"))
+    if win.is_absolute() or win.drive or win.anchor or posix.is_absolute():
+        return False
+    return ".." not in win.parts and ".." not in posix.parts
+
+
+def is_safe_url(value: Any) -> bool:
+    return isinstance(value, str) and bool(SAFE_URL_RE.fullmatch(value.strip()))
+
+
+def _check_sources(owner: str, sources: list[Any], errors: list[str]) -> None:
+    for src in sources:
+        url = src.get("url") if isinstance(src, dict) else None
+        if url and not is_safe_url(url):
+            errors.append(f"{owner}의 출처 주소 '{url}'은(는) http/https 주소가 아닙니다.")
+
+
 def _check_name(kind: str, value: Any, errors: list[str]) -> None:
-    if not isinstance(value, str) or not NAME_RE.match(value):
+    if not isinstance(value, str) or not NAME_RE.fullmatch(value):
         errors.append(
             f"{kind} 이름 '{value}'이(가) 규칙에 맞지 않습니다 "
             "(영문 소문자·숫자·하이픈, 2~64자)."
@@ -203,9 +228,8 @@ def _check_project(bp: dict[str, Any], errors: list[str]) -> None:
         errors.append(f"project.scope는 {sorted(VALID_SCOPES)} 중 하나여야 합니다.")
     if project["trigger"] not in VALID_TRIGGERS:
         errors.append(f"project.trigger는 {sorted(VALID_TRIGGERS)} 중 하나여야 합니다.")
-    workspace = str(project["workspace"])
-    if workspace.startswith("/") or ".." in Path(workspace).parts:
-        errors.append("project.workspace는 프로젝트 안의 상대 경로여야 합니다.")
+    if not is_safe_relative(project["workspace"]):
+        errors.append("project.workspace는 프로젝트 안의 상대 경로여야 합니다(절대 경로·드라이브·..금지).")
 
 
 def _check_agents(bp: dict[str, Any], errors: list[str], warnings: list[str]) -> None:
@@ -214,13 +238,16 @@ def _check_agents(bp: dict[str, Any], errors: list[str], warnings: list[str]) ->
         _check_name("에이전트", agent.get("name"), errors)
         if not agent.get("description"):
             errors.append(f"에이전트 '{agent.get('name')}'에 description이 없습니다.")
-        if agent["model"] not in VALID_MODELS and not MODEL_ID_RE.match(str(agent["model"])):
+        if agent["model"] not in VALID_MODELS and not MODEL_ID_RE.fullmatch(str(agent["model"])):
             errors.append(
                 f"에이전트 '{agent.get('name')}'의 model은 {sorted(VALID_MODELS)} 또는 전체 모델 ID(claude-...)여야 합니다."
             )
         for tool in agent["tools"]:
-            if tool not in KNOWN_TOOLS and not str(tool).startswith("mcp__"):
+            if not isinstance(tool, str) or not TOOL_RE.fullmatch(tool):
+                errors.append(f"에이전트 '{agent.get('name')}'의 도구 이름 '{tool}'이(가) 올바르지 않습니다.")
+            elif tool not in KNOWN_TOOLS and not tool.startswith("mcp__"):
                 warnings.append(f"에이전트 '{agent['name']}'의 도구 '{tool}'은(는) 알려진 도구가 아닙니다.")
+        _check_sources(f"에이전트 '{agent.get('name')}'", agent["sources"], errors)
         if "Agent" in agent["tools"]:
             warnings.append(
                 f"에이전트 '{agent['name']}'에 Agent 도구가 있습니다. 서브에이전트 안에서는 AskUserQuestion이 빠져 "
@@ -249,12 +276,16 @@ def _check_skills(bp: dict[str, Any], errors: list[str], warnings: list[str]) ->
     for skill in bp["skills"]:
         if len(str(skill.get("description", ""))) > 1024:
             warnings.append(f"스킬 '{skill.get('name')}'의 description이 1,024자를 넘습니다(잘려서 읽힙니다).")
+        _check_sources(f"스킬 '{skill.get('name')}'", skill["sources"], errors)
+        for ref in skill["references"]:
+            if isinstance(ref, dict):
+                _check_sources(f"스킬 '{skill.get('name')}' 참고 문서", ref.get("sources") or [], errors)
         if bp["research"]["depth"] != "skip" and not skill["sources"]:
             warnings.append(f"스킬 '{skill.get('name')}'에 웹 리서치 근거(sources)가 없습니다(references/research-guide.md).")
         seen_refs: set[str] = set()
         for ref in skill["references"]:
             fname = ref.get("file") if isinstance(ref, dict) else None
-            if not fname or not REF_FILE_RE.match(fname):
+            if not fname or not REF_FILE_RE.fullmatch(fname):
                 errors.append(f"스킬 '{skill.get('name')}'의 references 파일 이름 '{fname}'이(가) 올바르지 않습니다(영문 .md).")
             elif fname in seen_refs:
                 errors.append(f"스킬 '{skill.get('name')}'의 references 파일 '{fname}'이(가) 중복됩니다.")
@@ -295,6 +326,9 @@ def _check_hooks(bp: dict[str, Any], errors: list[str], warnings: list[str]) -> 
                     errors.append(f"guard 훅 '{hook['name']}'의 정규식 '{pattern}' 오류: {exc}")
         if kind == "validate-output" and not config.get("required_sections"):
             errors.append(f"validate-output 훅 '{hook['name']}'에 config.required_sections가 없습니다.")
+        for key in ("log_file", "context_file"):
+            if config.get(key) and not is_safe_relative(config[key]):
+                errors.append(f"훅 '{hook['name']}'의 {key}는 프로젝트 안의 상대 경로여야 합니다(절대 경로·드라이브·..금지).")
         if kind == "inject-context" and not (config.get("text") or config.get("context_file")):
             errors.append(f"inject-context 훅 '{hook['name']}'에 config.text 또는 context_file이 필요합니다.")
         if event in {"PreToolUse", "PostToolUse"} and not hook.get("matcher"):
@@ -311,7 +345,7 @@ def _check_workflow(bp: dict[str, Any], errors: list[str], warnings: list[str]) 
     seen: set[str] = set()
     for step in workflow:
         sid = step.get("id")
-        if not isinstance(sid, str) or not STEP_ID_RE.match(sid):
+        if not isinstance(sid, str) or not STEP_ID_RE.fullmatch(sid):
             errors.append(f"단계 id '{sid}'이(가) 올바르지 않습니다.")
         elif sid in seen:
             errors.append(f"단계 id '{sid}'이(가) 중복됩니다.")

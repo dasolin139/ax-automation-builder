@@ -39,6 +39,18 @@ def project_dir(data):
     return Path(os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd())
 
 
+def inside_project(data, relative):
+    """설정에 적힌 상대 경로를 프로젝트 폴더 안으로만 풀어 준다. 밖을 가리키면 None."""
+    root = project_dir(data).resolve()
+    path = (root / str(relative)).resolve()
+    try:
+        path.relative_to(root)
+    except ValueError:
+        print(f"[AX 훅] 프로젝트 밖 경로는 쓰지 않습니다: {relative}", file=sys.stderr)
+        return None
+    return path
+
+
 def run_log(data):
     tool_input = data.get("tool_input") or {}
     entry = {
@@ -48,7 +60,9 @@ def run_log(data):
         "file": tool_input.get("file_path") if isinstance(tool_input, dict) else None,
         "session": data.get("session_id"),
     }
-    log_path = project_dir(data) / CONFIG.get("log_file", ".claude/logs/ax-activity.jsonl")
+    log_path = inside_project(data, CONFIG.get("log_file", ".claude/logs/ax-activity.jsonl"))
+    if log_path is None:
+        return 0
     log_path.parent.mkdir(parents=True, exist_ok=True)
     with log_path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
@@ -115,8 +129,8 @@ def run_inject_context(data):
     parts = [CONFIG["text"]] if CONFIG.get("text") else []
     context_file = CONFIG.get("context_file")
     if context_file:
-        path = project_dir(data) / context_file
-        if path.is_file():
+        path = inside_project(data, context_file)
+        if path is not None and path.is_file():
             parts.append(path.read_text(encoding="utf-8")[:MAX_CONTEXT_CHARS])
     if parts:
         print("\n\n".join(parts))
