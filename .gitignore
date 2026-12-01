@@ -1,0 +1,5 @@
+record/
+*.zip
+__pycache__/
+*.pyc
+.claude/

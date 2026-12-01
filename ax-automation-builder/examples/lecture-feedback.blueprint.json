@@ -1,0 +1,649 @@
+{
+  "version": 1,
+  "project": {
+    "name": "lecture-feedback-ax",
+    "title": "강의 후기 분석·개선 리포트 자동화",
+    "owner_role": "AI 교육 강사",
+    "goal": "강의가 끝날 때마다 수강생 후기를 모아 주제·감성을 분석하고, 다음 강의 개선안을 담은 리포트를 30분 안에 받는다.",
+    "trigger": "manual",
+    "frequency": "weekly",
+    "runs_per_month": 4,
+    "scope": "project",
+    "workspace": "ax-workspace/lecture-feedback"
+  },
+  "research": {
+    "depth": "basic",
+    "notes_file": "research.md"
+  },
+  "as_is": [
+    {
+      "name": "후기 모으기",
+      "minutes": 40,
+      "note": "구글 폼 응답을 엑셀로 내려받아 정리"
+    },
+    {
+      "name": "읽고 분류",
+      "minutes": 60,
+      "note": "한 건씩 읽으며 주제별로 메모"
+    },
+    {
+      "name": "개선안 정리",
+      "minutes": 50,
+      "note": "메모를 보고 다음 강의 개선점 작성"
+    },
+    {
+      "name": "보고서 꾸미기",
+      "minutes": 30,
+      "note": "공유용 문서로 서식 정리"
+    }
+  ],
+  "orchestrator": {
+    "name": "lecture-feedback",
+    "description": "강의 후기 파일을 받아 정제→분석→개선안→독립 검수→강사 확인→HTML 리포트까지 지휘하는 오케스트레이터. '강의 후기 분석해줘', '수강 후기 리포트', '/lecture-feedback' 요청 시 사용.",
+    "argument_hint": "[후기 CSV·텍스트 파일 경로]",
+    "max_review_loops": 2
+  },
+  "workflow": [
+    {
+      "id": "s1",
+      "name": "후기 수집·정제",
+      "owner_type": "agent",
+      "owner": "feedback-collector",
+      "inputs": [
+        "후기 원본 파일($ARGUMENTS)"
+      ],
+      "outputs": [
+        "01_후기정제.md"
+      ],
+      "done_when": "중복·빈 응답이 제거되고 응답 수가 표시됨",
+      "as_is_minutes": 40,
+      "to_be_minutes": 2,
+      "score": {
+        "R": 5,
+        "C": 4,
+        "D": 5,
+        "J": 1,
+        "E": 1
+      },
+      "reason": "R5 매주 같은 설문 양식 · D5 CSV 파일로 받음"
+    },
+    {
+      "id": "s2",
+      "name": "주제·감성 분석",
+      "owner_type": "agent",
+      "owner": "feedback-analyst",
+      "inputs": [
+        "01_후기정제.md"
+      ],
+      "outputs": [
+        "02_분석.md"
+      ],
+      "done_when": "주제별 빈도·대표 인용·긍부정 비율이 모두 있음",
+      "as_is_minutes": 60,
+      "to_be_minutes": 3,
+      "score": {
+        "R": 5,
+        "C": 3,
+        "D": 5,
+        "J": 2,
+        "E": 2
+      },
+      "reason": "C3 분류 기준이 머릿속에만 있음 → 스킬로 기준을 정의해 위임"
+    },
+    {
+      "id": "s3",
+      "name": "개선안 도출",
+      "owner_type": "agent",
+      "owner": "improvement-planner",
+      "inputs": [
+        "02_분석.md"
+      ],
+      "outputs": [
+        "03_개선안.md"
+      ],
+      "done_when": "개선안마다 근거 후기와 실행 시점이 연결됨",
+      "as_is_minutes": 50,
+      "to_be_minutes": 5,
+      "score": {
+        "R": 4,
+        "C": 3,
+        "D": 5,
+        "J": 3,
+        "E": 2
+      },
+      "reason": "J3 잘못된 개선안은 다음 강의 품질에 영향 → 검수·강사 확인"
+    },
+    {
+      "id": "s4",
+      "name": "독립 검수",
+      "owner_type": "agent",
+      "owner": "report-reviewer",
+      "inputs": [
+        "01_후기정제.md",
+        "02_분석.md",
+        "03_개선안.md"
+      ],
+      "outputs": [
+        "04_검수.md"
+      ],
+      "done_when": "판정이 PASS이거나 필수수정이 모두 반영됨",
+      "as_is_minutes": 0,
+      "to_be_minutes": 3,
+      "score": {
+        "R": 5,
+        "C": 4,
+        "D": 5,
+        "J": 2,
+        "E": 2
+      },
+      "reason": "C4 대조 항목(수치·인용·근거)이 분명함"
+    },
+    {
+      "id": "s5",
+      "name": "강사 최종 확인",
+      "owner_type": "human",
+      "inputs": [
+        "03_개선안.md",
+        "04_검수.md"
+      ],
+      "outputs": [],
+      "approval": true,
+      "done_when": "강사가 승인함",
+      "as_is_minutes": 0,
+      "to_be_minutes": 10,
+      "score": {
+        "R": 3,
+        "C": 2,
+        "D": 4,
+        "J": 4,
+        "E": 3
+      },
+      "reason": "최종 채택은 강사 판단으로 남김",
+      "classification": "사람 유지"
+    },
+    {
+      "id": "s6",
+      "name": "HTML 리포트 변환",
+      "owner_type": "skill",
+      "owner": "report-to-html",
+      "inputs": [
+        "02_분석.md",
+        "03_개선안.md"
+      ],
+      "outputs": [
+        "05_리포트.html"
+      ],
+      "done_when": "브라우저에서 열리는 단일 HTML 파일",
+      "as_is_minutes": 30,
+      "to_be_minutes": 2,
+      "score": {
+        "R": 5,
+        "C": 5,
+        "D": 5,
+        "J": 1,
+        "E": 3
+      },
+      "reason": "C5 양식이 고정된 변환 작업"
+    }
+  ],
+  "agents": [
+    {
+      "name": "feedback-collector",
+      "title": "후기 수집·정제 담당",
+      "role": "후기 수집·정제",
+      "description": "강의 후기 원본(CSV·텍스트)을 읽어 중복·빈 응답·개인정보를 걸러 분석용 정제본을 만드는 서브에이전트. lecture-feedback 오케스트레이터가 1단계에서 호출.",
+      "tools": [
+        "Read",
+        "Write",
+        "Glob",
+        "Bash",
+        "mcp__google-drive__read_file_content"
+      ],
+      "model": "haiku",
+      "inputs": [
+        "후기 원본 파일 경로 또는 구글 드라이브의 설문 응답 시트"
+      ],
+      "outputs": [
+        "실행 폴더/01_후기정제.md — 응답 수, 문항별 정제 응답 목록"
+      ],
+      "procedure": [
+        "입력이 구글 드라이브 시트면 mcp__google-drive__read_file_content로 내용을 읽어 원본으로 저장합니다.",
+        "survey-data-cleaning 기준으로 빈 응답·중복·무의미 응답을 제거하고 건수를 셉니다.",
+        "privacy-masking 규칙으로 개인정보를 [가림] 처리하고 종류별 건수를 적습니다.",
+        "문항별로 정제된 응답을 번호와 함께 01_후기정제.md에 저장합니다."
+      ],
+      "rules": [
+        "응답 내용을 요약하거나 고쳐 쓰지 않습니다. 정제만 합니다."
+      ],
+      "sources": [
+        {
+          "title": "Python 공식 문서 — csv 모듈",
+          "url": "https://docs.python.org/3/library/csv.html",
+          "note": "인코딩·구분자가 다른 CSV를 안전하게 읽는 방법 → 정제 절차 1",
+          "checked": "2026-12-01"
+        },
+        {
+          "title": "국가법령정보센터 — 개인정보 보호법",
+          "url": "https://www.law.go.kr/법령/개인정보보호법",
+          "note": "개인정보의 범위(성명·연락처 등) → 가림 대상 목록",
+          "checked": "2026-12-01"
+        }
+      ],
+      "skills": [
+        "survey-data-cleaning",
+        "privacy-masking"
+      ]
+    },
+    {
+      "name": "feedback-analyst",
+      "title": "후기 분석 담당",
+      "role": "주제·감성 분석",
+      "description": "정제된 강의 후기를 주제별로 묶고 긍정·부정 감성과 대표 인용을 뽑는 분석 서브에이전트. lecture-feedback 오케스트레이터가 2단계에서 호출.",
+      "tools": [
+        "Read",
+        "Write"
+      ],
+      "model": "sonnet",
+      "skills": [
+        "feedback-analysis-framework",
+        "quote-citation-rules"
+      ],
+      "inputs": [
+        "01_후기정제.md"
+      ],
+      "outputs": [
+        "실행 폴더/02_분석.md — 핵심 요약, 주제별 빈도표, 감성 비율, 대표 인용"
+      ],
+      "procedure": [
+        "feedback-analysis-framework 스킬의 주제 분류 기준을 불러옵니다.",
+        "응답마다 주제와 감성(긍정/중립/부정)을 붙입니다.",
+        "주제별 빈도와 감성 비율을 표로 정리하고, 주제마다 대표 인용 2개를 원문 그대로 고릅니다.",
+        "02_분석.md에 '## 핵심 요약', '## 주제별 분석', '## 대표 인용' 순서로 저장합니다."
+      ],
+      "rules": [
+        "인용은 원문 그대로 옮기고 응답 번호를 붙입니다.",
+        "응답 수가 3건 미만인 주제는 '표본 부족'으로 표시합니다."
+      ],
+      "sources": [
+        {
+          "title": "Braun & Clarke (2006), Using thematic analysis in psychology",
+          "url": "https://doi.org/10.1191/1478088706qp063oa",
+          "note": "주제 분석 6단계 → 절차 순서에 반영",
+          "checked": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "name": "improvement-planner",
+      "title": "개선안 설계 담당",
+      "role": "개선안 도출",
+      "description": "후기 분석 결과를 근거로 다음 강의에 적용할 개선안(즉시·다음 회차·장기)을 설계하는 서브에이전트. lecture-feedback 오케스트레이터가 3단계에서 호출.",
+      "tools": [
+        "Read",
+        "Write"
+      ],
+      "model": "sonnet",
+      "inputs": [
+        "02_분석.md"
+      ],
+      "outputs": [
+        "실행 폴더/03_개선안.md — 핵심 요약, 개선안 표(근거·실행 시점·기대 효과), 유지할 강점"
+      ],
+      "procedure": [
+        "부정 감성이 높은 주제부터 원인을 추정합니다.",
+        "개선안마다 근거 후기 번호, 실행 시점(즉시/다음 회차/장기), 기대 효과를 붙입니다.",
+        "긍정 평가가 높은 강점은 '## 유지할 강점'에 따로 적습니다.",
+        "03_개선안.md에 '## 핵심 요약', '## 개선안', '## 유지할 강점' 순서로 저장합니다."
+      ],
+      "rules": [
+        "근거 후기가 없는 개선안은 쓰지 않습니다."
+      ],
+      "sources": [
+        {
+          "title": "Kirkpatrick Partners — 교육 평가 4단계 모델",
+          "url": "https://www.kirkpatrickpartners.com/",
+          "note": "반응·학습 수준을 나눠 개선안 기대 효과를 적는 기준",
+          "checked": "2026-12-01"
+        }
+      ],
+      "skills": [
+        "improvement-plan-framework",
+        "quote-citation-rules",
+        "feedback-analysis-framework"
+      ]
+    },
+    {
+      "name": "report-reviewer",
+      "title": "독립 검수 담당",
+      "role": "독립 검수",
+      "description": "정제본·분석·개선안을 서로 대조해 수치 불일치, 근거 없는 주장, 개인정보 노출을 찾는 검수 서브에이전트. 문서를 직접 고치지 않는다. lecture-feedback 오케스트레이터가 4단계에서 호출.",
+      "tools": [
+        "Read",
+        "Write",
+        "Grep"
+      ],
+      "model": "opus",
+      "is_reviewer": true,
+      "inputs": [
+        "01_후기정제.md",
+        "02_분석.md",
+        "03_개선안.md"
+      ],
+      "outputs": [
+        "실행 폴더/04_검수.md — 판정, [필수수정]/[권장] 목록"
+      ],
+      "procedure": [
+        "02_분석.md의 응답 수·빈도가 01_후기정제.md와 일치하는지 셉니다.",
+        "대표 인용이 원문과 글자 그대로 같은지 대조합니다.",
+        "03_개선안.md의 개선안마다 근거 후기 번호가 실제로 그 내용을 말하는지 확인합니다.",
+        "개인정보가 남아 있는지 검색합니다.",
+        "검수 결과 형식에 맞춰 04_검수.md에 저장합니다."
+      ],
+      "sources": [
+        {
+          "title": "Claude Code 공식 문서 — 서브에이전트",
+          "url": "https://code.claude.com/docs/en/sub-agents",
+          "note": "검수자는 쓰기 도구를 최소화하는 권장 사항",
+          "checked": "2026-12-01"
+        }
+      ],
+      "skills": [
+        "report-review-checklist",
+        "quote-citation-rules",
+        "privacy-masking"
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "name": "survey-data-cleaning",
+      "title": "설문 응답 정제 기준",
+      "description": "설문·후기 원본(CSV·시트)에서 빈 응답·중복·무의미 응답을 걸러 분석용 정제본을 만드는 기준. 후기 수집·정제 단계에서 장착.",
+      "when": [
+        "설문·후기 원본을 처음 읽을 때",
+        "응답 수를 셀 때"
+      ],
+      "procedure": [
+        "파일 인코딩(UTF-8·CP949)과 구분자를 확인하고 문항(열) 구조를 표로 적습니다.",
+        "빈 응답, 공백·기호만 있는 응답('.', 'ㅇ', '-')을 제거하고 건수를 셉니다.",
+        "모든 문항 답이 같은 행은 완전 중복으로 보고 1건만 남깁니다.",
+        "정제 전후 응답 수와 제거 사유별 건수를 맨 위에 적습니다."
+      ],
+      "checklist": [
+        "정제 전후 응답 수가 맨 위에 있는가",
+        "제거 사유별 건수의 합이 차이와 같은가",
+        "응답 내용을 고쳐 쓰지 않았는가"
+      ],
+      "output_format": "## 정제 요약(전/후 응답 수, 사유별 제거 건수) → ## 문항별 응답(번호 붙임)",
+      "sources": [
+        {
+          "title": "Python 공식 문서 — csv 모듈",
+          "url": "https://docs.python.org/3/library/csv.html",
+          "note": "인코딩·구분자가 다른 CSV를 안전하게 읽는 방법 → 정제 절차 1",
+          "checked": "2026-12-01"
+        },
+        {
+          "title": "pandas 문서 — DataFrame.drop_duplicates",
+          "url": "https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.drop_duplicates.html",
+          "note": "완전 중복 판정 기준 → 정제 절차 2",
+          "checked": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "name": "privacy-masking",
+      "title": "개인정보 가림 규칙",
+      "description": "이름·전화번호·이메일·주민번호 등 개인정보를 [가림]으로 바꾸고 남은 것이 없는지 확인하는 규칙. 정제 담당과 검수 담당이 함께 장착.",
+      "when": [
+        "원본에서 개인정보를 지울 때",
+        "산출물에 개인정보가 남았는지 검사할 때"
+      ],
+      "procedure": [
+        "가림 대상: 사람 이름(수강생·강사 외 제3자 포함), 휴대전화, 이메일, 주민번호, 주소, 회사 내선번호.",
+        "대상은 지우지 말고 [가림]으로 바꿔 문장 뜻이 유지되게 합니다.",
+        "가림 후 정규식으로 전화번호·이메일·주민번호 패턴을 한 번 더 검색합니다.",
+        "가림 건수를 종류별로 적습니다."
+      ],
+      "checklist": [
+        "전화번호·이메일·주민번호 패턴 검색 결과가 0건인가",
+        "가림 건수를 종류별로 적었는가"
+      ],
+      "output_format": "가림 요약: | 종류 | 건수 |",
+      "sources": [
+        {
+          "title": "국가법령정보센터 — 개인정보 보호법",
+          "url": "https://www.law.go.kr/법령/개인정보보호법",
+          "note": "개인정보의 범위(성명·연락처 등) → 가림 대상 목록",
+          "checked": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "name": "feedback-analysis-framework",
+      "title": "강의 후기 분석 프레임워크",
+      "description": "강의 후기를 내용·전달·운영·실습·난이도 5개 주제로 분류하고 감성을 판정하는 기준. 분석 담당과 개선안 담당이 장착.",
+      "when": [
+        "강의 후기를 주제별로 분류할 때",
+        "감성 판정 기준이 필요할 때"
+      ],
+      "procedure": [
+        "응답을 끝까지 한 번 읽고, references/theme-codebook.md의 주제 정의를 확인합니다.",
+        "하나의 응답이 여러 주제를 말하면 문장 단위로 나눠 각각 분류합니다.",
+        "감성: 개선 요구·불만은 부정, 단순 사실은 중립, 칭찬·만족은 긍정으로 판정합니다.",
+        "애매하면 중립으로 두고 '판정 보류'를 붙여 따로 셉니다."
+      ],
+      "checklist": [
+        "모든 응답에 주제와 감성이 붙었는가",
+        "판정 보류 건수를 따로 셌는가",
+        "주제별 응답 수 합이 전체와 맞는가"
+      ],
+      "output_format": "주제별 표: | 주제 | 응답 수 | 긍정 | 중립 | 부정 | 대표 인용 |",
+      "sources": [
+        {
+          "title": "Braun & Clarke (2006), Using thematic analysis in psychology",
+          "url": "https://doi.org/10.1191/1478088706qp063oa",
+          "note": "주제 분석 6단계와 좋은 분석 15개 점검표 → 분석 절차·검수 항목",
+          "checked": "2026-12-01"
+        }
+      ],
+      "references": [
+        {
+          "file": "theme-codebook.md",
+          "title": "후기 주제 코드북",
+          "when": "주제가 애매한 응답을 분류할 때",
+          "content": "# 후기 주제 코드북\n\n| 주제 | 포함 | 제외(다른 주제로) | 예문 |\n|---|---|---|---|\n| 내용 | 커리큘럼 구성, 정보의 정확성·최신성 | 설명 방식(→전달) | \"사례가 최신이라 좋았어요\" |\n| 전달 | 설명의 명확성, 말 속도, 예시 | 자료 자체의 오류(→내용) | \"설명이 너무 빨랐어요\" |\n| 운영 | 시간 배분, 공지, 장소·장비 | 실습 도구 오류(→실습) | \"쉬는 시간이 부족했어요\" |\n| 실습 | 과제, 도구 설치, 따라 하기 | 난이도 불만(→난이도) | \"실습 파일 링크가 안 열렸어요\" |\n| 난이도 | 수준이 맞는지, 선수 지식 | 속도 불만(→전달) | \"입문자에게는 어려웠어요\" |\n\n## 판정 규칙\n\n1. 한 문장에 두 주제가 있으면 문장을 나눠 각각 셉니다.\n2. '좋았다/아쉬웠다'만 있고 대상이 없으면 주제는 '기타', 감성만 셉니다.\n3. 애매하면 중립·판정 보류로 두고 보류 건수를 따로 보고합니다.\n"
+        }
+      ]
+    },
+    {
+      "name": "quote-citation-rules",
+      "title": "원문 인용·근거 표시 규칙",
+      "description": "후기를 인용하거나 근거로 댈 때 원문 그대로 옮기고 응답 번호를 붙이는 규칙. 분석·개선안·검수 담당이 모두 장착.",
+      "when": [
+        "대표 인용을 고를 때",
+        "개선안의 근거를 적을 때",
+        "인용이 원문과 같은지 검사할 때"
+      ],
+      "procedure": [
+        "인용은 맞춤법까지 원문 그대로 옮기고 큰따옴표로 감쌉니다. 줄일 때는 (…)로 표시합니다.",
+        "인용·근거 뒤에 응답 번호를 붙입니다. 예: \"설명이 빨랐어요\" (#14)",
+        "한 주장에 근거가 1건뿐이면 '단일 의견'이라고 밝힙니다.",
+        "응답 번호가 정제본에 실제로 있는지 확인합니다."
+      ],
+      "checklist": [
+        "모든 인용에 응답 번호가 있는가",
+        "인용이 원문과 글자까지 같은가",
+        "단일 의견을 다수 의견처럼 쓰지 않았는가"
+      ],
+      "output_format": "\"인용문\" (#응답번호)",
+      "sources": [
+        {
+          "title": "APA Style — Quotations",
+          "url": "https://apastyle.apa.org/style-grammar-guidelines/citations/quotations",
+          "note": "원문 그대로 인용·출처 표시 원칙 → 인용 규칙",
+          "checked": "2026-12-01"
+        },
+        {
+          "title": "Braun & Clarke (2006), Using thematic analysis in psychology",
+          "url": "https://doi.org/10.1191/1478088706qp063oa",
+          "note": "주제 분석 6단계와 좋은 분석 15개 점검표 → 분석 절차·검수 항목",
+          "checked": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "name": "improvement-plan-framework",
+      "title": "개선안 작성 기준",
+      "description": "분석 결과를 근거로 개선안을 즉시·다음 회차·장기로 나누고, 근거 후기와 기대 효과를 붙이는 기준. 개선안 담당이 장착.",
+      "when": [
+        "개선안을 설계할 때",
+        "개선안의 우선순위를 정할 때"
+      ],
+      "procedure": [
+        "부정 비율이 높은 주제부터 원인 가설을 1줄로 적습니다.",
+        "개선안마다 실행 시점(즉시/다음 회차/장기)과 담당(강사/운영)을 정합니다.",
+        "기대 효과는 교육 평가 단계(반응·학습)로 나눠 적습니다.",
+        "긍정 평가가 높은 강점은 '유지할 강점'으로 따로 적습니다."
+      ],
+      "checklist": [
+        "개선안마다 근거 후기 번호가 있는가",
+        "실행 시점과 담당이 있는가",
+        "유지할 강점을 적었는가"
+      ],
+      "output_format": "| 개선안 | 근거(#번호) | 실행 시점 | 담당 | 기대 효과 |",
+      "sources": [
+        {
+          "title": "Kirkpatrick Partners — 교육 평가 4단계 모델",
+          "url": "https://www.kirkpatrickpartners.com/",
+          "note": "반응·학습 수준을 나눠 개선안 기대 효과를 적는 기준",
+          "checked": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "name": "report-review-checklist",
+      "title": "후기 리포트 검수 체크리스트",
+      "description": "정제본·분석·개선안을 서로 대조하는 검수 항목과 판정 기준. 검수 담당이 장착.",
+      "when": [
+        "독립 검수를 할 때"
+      ],
+      "procedure": [
+        "수치: 분석의 응답 수·주제별 빈도 합이 정제본과 같은지 셉니다.",
+        "근거: 개선안의 근거 번호가 실제로 그 내용을 말하는지 하나씩 엽니다.",
+        "분석 품질: 주제가 응답을 고르게 덮는지, 반대 의견을 빠뜨리지 않았는지 봅니다.",
+        "[필수수정]은 수치 불일치·근거 없음·개인정보 노출, 나머지는 [권장]으로 나눕니다."
+      ],
+      "checklist": [
+        "수치 대조를 끝냈는가",
+        "근거 번호를 모두 열어 봤는가",
+        "필수수정과 권장을 나눴는가"
+      ],
+      "output_format": "판정: PASS | 수정 필요 → [필수수정]/[권장] 목록",
+      "sources": [
+        {
+          "title": "Braun & Clarke (2006), Using thematic analysis in psychology",
+          "url": "https://doi.org/10.1191/1478088706qp063oa",
+          "note": "주제 분석 6단계와 좋은 분석 15개 점검표 → 분석 절차·검수 항목",
+          "checked": "2026-12-01"
+        },
+        {
+          "title": "Claude Code 공식 문서 — 서브에이전트",
+          "url": "https://code.claude.com/docs/en/sub-agents",
+          "note": "검수자는 쓰기 도구를 최소화, 스킬은 skills 머리말로 미리 불러오기",
+          "checked": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "name": "report-to-html",
+      "title": "리포트 HTML 변환",
+      "description": "분석·개선안 마크다운을 강사가 공유하기 좋은 단일 HTML 리포트로 변환하는 절차. 최종 단계에서 오케스트레이터가 직접 수행.",
+      "when": [
+        "승인된 분석·개선안을 공유용 리포트로 만들 때"
+      ],
+      "procedure": [
+        "02_분석.md와 03_개선안.md를 읽습니다.",
+        "핵심 요약 카드, 주제별 표, 개선안 표, 유지할 강점 순서로 한 장짜리 HTML을 만듭니다.",
+        "외부 스크립트 없이 인라인 CSS만 쓰고, 다크 모드에서도 읽히게 합니다.",
+        "05_리포트.html로 저장하고 open 명령으로 열어 보여 줍니다."
+      ],
+      "checklist": [
+        "표의 수치가 마크다운 원본과 같은가",
+        "개인정보가 없는가",
+        "모바일 폭에서 가로 스크롤이 없는가"
+      ],
+      "output_format": "단일 HTML 파일(05_리포트.html)",
+      "sources": [
+        {
+          "title": "W3C — WCAG 2.2",
+          "url": "https://www.w3.org/TR/WCAG22/",
+          "note": "명도 대비 4.5:1 이상 → HTML 체크리스트",
+          "checked": "2026-12-01"
+        }
+      ]
+    }
+  ],
+  "mcp": [
+    {
+      "server": "google-drive",
+      "title": "구글 드라이브",
+      "purpose": "구글 폼 응답이 쌓이는 스프레드시트를 읽어 후기 원본으로 가져옵니다(읽기 전용).",
+      "status": "연결 필요",
+      "tools": [
+        "read_file_content"
+      ]
+    }
+  ],
+  "hooks": [
+    {
+      "name": "ax-activity-log",
+      "title": "파일 작업 기록",
+      "event": "PostToolUse",
+      "matcher": "Write|Edit",
+      "kind": "log",
+      "config": {
+        "log_file": ".claude/logs/lecture-feedback-activity.jsonl"
+      }
+    },
+    {
+      "name": "ax-privacy-guard",
+      "title": "개인정보 저장 차단",
+      "event": "PreToolUse",
+      "matcher": "Write|Edit",
+      "kind": "guard",
+      "config": {
+        "patterns": [
+          "\\d{6}-[1-4]\\d{6}",
+          "01[016789]-?\\d{3,4}-?\\d{4}"
+        ],
+        "message": "주민등록번호나 휴대전화 번호로 보이는 값이 있습니다. [가림] 처리 후 저장하세요.",
+        "test_block_sample": "연락처 010-1234-5678"
+      }
+    },
+    {
+      "name": "ax-plan-sections",
+      "title": "개선안 필수 항목 검사",
+      "event": "PostToolUse",
+      "matcher": "Write|Edit",
+      "kind": "validate-output",
+      "config": {
+        "path_glob": "*03_개선안.md",
+        "required_sections": [
+          "## 핵심 요약",
+          "## 개선안",
+          "## 유지할 강점"
+        ]
+      }
+    },
+    {
+      "name": "ax-done-notify",
+      "title": "작업 완료 맥 알림",
+      "event": "Stop",
+      "kind": "notify",
+      "config": {
+        "title": "강의 후기 리포트",
+        "message": "Claude 작업이 끝났습니다. 결과를 확인해 주세요."
+      }
+    }
+  ]
+}
