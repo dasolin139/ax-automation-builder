@@ -100,6 +100,10 @@ ax-automation-builder/
     └── lecture-feedback.blueprint.json   # 완성 예시(강의 후기 분석 자동화)
 ```
 
+## 라이선스
+
+[MIT](LICENSE) — 자유롭게 쓰고, 고치고, 다시 배포할 수 있습니다. 저작권 표시와 라이선스 문구만 함께 남겨 주세요.
+
 ## 만든 사람
 
 [다솔인](https://dasolin.net) — AI 업무 자동화 교육·컨설팅
